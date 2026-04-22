@@ -1,0 +1,268 @@
+---
+title: "Account pool management API"
+description: "Manage the ChatGPT2API account pool via REST API. List, add, delete, refresh, and manually update ChatGPT access tokens and their quota data."
+---
+
+The account management API lets you add and remove ChatGPT access tokens from the proxy pool, inspect their current state, and manually trigger a refresh of quota and subscription information from the ChatGPT backend. All endpoints require a valid `Authorization: Bearer <auth_key>` header matching the `auth_key` you configured at startup.
+
+---
+
+## GET /api/accounts
+
+List all accounts currently in the pool.
+
+| Method | Path             | Auth required |
+| ------ | ---------------- | ------------- |
+| `GET`  | `/api/accounts`  | Yes           |
+
+<CodeGroup>
+
+```bash cURL
+curl https://your-chatgpt2api-host/api/accounts \
+  -H "Authorization: Bearer <auth_key>"
+```
+
+</CodeGroup>
+
+### Response
+
+<ResponseField name="items" type="array">
+  Array of account objects.
+
+  <Expandable title="account object fields">
+    <ResponseField name="id" type="string">
+      A short, stable identifier derived from the access token (first 16 hex characters of its SHA-1 hash).
+    </ResponseField>
+    <ResponseField name="access_token" type="string">
+      The raw ChatGPT access token (JWT).
+    </ResponseField>
+    <ResponseField name="type" type="string">
+      Subscription tier: `"Free"`, `"Plus"`, `"Team"`, or `"Pro"`.
+    </ResponseField>
+    <ResponseField name="status" type="string">
+      Current account status. See the status values table below.
+    </ResponseField>
+    <ResponseField name="quota" type="integer">
+      Remaining image generation quota for the current billing period.
+    </ResponseField>
+    <ResponseField name="email" type="string | null">
+      Email address associated with the ChatGPT account, populated after the first refresh.
+    </ResponseField>
+    <ResponseField name="user_id" type="string | null">
+      OpenAI user ID, populated after the first refresh.
+    </ResponseField>
+    <ResponseField name="limits_progress" type="array">
+      Raw limit progress data returned by the ChatGPT backend.
+    </ResponseField>
+    <ResponseField name="default_model_slug" type="string | null">
+      The default model slug reported by the ChatGPT backend for this account.
+    </ResponseField>
+    <ResponseField name="restoreAt" type="string | null">
+      ISO 8601 timestamp at which the image generation quota is expected to reset.
+    </ResponseField>
+    <ResponseField name="success" type="integer">
+      Total number of successful image generation requests made with this account.
+    </ResponseField>
+    <ResponseField name="fail" type="integer">
+      Total number of failed image generation requests made with this account.
+    </ResponseField>
+    <ResponseField name="lastUsedAt" type="string | null">
+      Datetime string (`YYYY-MM-DD HH:MM:SS`) of the most recent request using this account.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Status values
+
+| Value  | Meaning                                                   |
+| ------ | --------------------------------------------------------- |
+| `正常` | Normal — the account is healthy and has available quota   |
+| `限流` | Rate-limited — quota has been exhausted                   |
+| `异常` | Error — the account returned a `401` from ChatGPT         |
+| `禁用` | Disabled — manually disabled; skipped by the proxy pool   |
+
+---
+
+## POST /api/accounts
+
+Add one or more access tokens to the pool. After inserting the tokens, the service immediately refreshes their quota and subscription information from the ChatGPT backend.
+
+| Method | Path            | Auth required |
+| ------ | --------------- | ------------- |
+| `POST` | `/api/accounts` | Yes           |
+
+### Request body
+
+<ParamField body="tokens" type="array" required>
+  List of ChatGPT access tokens (JWTs) to add. Duplicate tokens are skipped silently.
+</ParamField>
+
+<CodeGroup>
+
+```bash cURL
+curl -X POST https://your-chatgpt2api-host/api/accounts \
+  -H "Authorization: Bearer <auth_key>" \
+  -H "Content-Type: application/json" \
+  -d '{"tokens": ["eyJhbGci..."]}'
+```
+
+</CodeGroup>
+
+### Response
+
+<ResponseField name="added" type="integer">
+  Number of tokens that were newly inserted.
+</ResponseField>
+<ResponseField name="skipped" type="integer">
+  Number of tokens that already existed in the pool and were not re-inserted.
+</ResponseField>
+<ResponseField name="refreshed" type="integer">
+  Number of tokens whose remote info was successfully fetched after insertion.
+</ResponseField>
+<ResponseField name="errors" type="array">
+  List of per-token error objects for any tokens that failed the remote refresh. Each object contains `access_token` and `error` string fields.
+</ResponseField>
+<ResponseField name="items" type="array">
+  Updated full account list after the operation. See account object fields above.
+</ResponseField>
+
+---
+
+## DELETE /api/accounts
+
+Remove one or more access tokens from the pool.
+
+| Method   | Path            | Auth required |
+| -------- | --------------- | ------------- |
+| `DELETE` | `/api/accounts` | Yes           |
+
+### Request body
+
+<ParamField body="tokens" type="array" required>
+  List of access tokens to remove.
+</ParamField>
+
+<CodeGroup>
+
+```bash cURL
+curl -X DELETE https://your-chatgpt2api-host/api/accounts \
+  -H "Authorization: Bearer <auth_key>" \
+  -H "Content-Type: application/json" \
+  -d '{"tokens": ["eyJhbGci..."]}'
+```
+
+</CodeGroup>
+
+### Response
+
+<ResponseField name="removed" type="integer">
+  Number of tokens that were actually deleted.
+</ResponseField>
+<ResponseField name="items" type="array">
+  Updated full account list after the operation.
+</ResponseField>
+
+---
+
+## POST /api/accounts/refresh
+
+Re-fetch quota and subscription data from the ChatGPT backend for one or more accounts. If you send an empty `access_tokens` list, all accounts in the pool are refreshed.
+
+| Method | Path                    | Auth required |
+| ------ | ----------------------- | ------------- |
+| `POST` | `/api/accounts/refresh` | Yes           |
+
+### Request body
+
+<ParamField body="access_tokens" type="array">
+  List of access tokens to refresh. Pass an empty array (or omit the field) to refresh every account in the pool.
+</ParamField>
+
+<CodeGroup>
+
+```bash cURL
+# Refresh specific accounts
+curl -X POST https://your-chatgpt2api-host/api/accounts/refresh \
+  -H "Authorization: Bearer <auth_key>" \
+  -H "Content-Type: application/json" \
+  -d '{"access_tokens": ["eyJhbGci..."]}'
+
+# Refresh all accounts
+curl -X POST https://your-chatgpt2api-host/api/accounts/refresh \
+  -H "Authorization: Bearer <auth_key>" \
+  -H "Content-Type: application/json" \
+  -d '{"access_tokens": []}'
+```
+
+</CodeGroup>
+
+### Response
+
+<ResponseField name="refreshed" type="integer">
+  Number of accounts that were successfully refreshed.
+</ResponseField>
+<ResponseField name="errors" type="array">
+  Per-token error objects for accounts that failed. Each object contains `access_token` and `error` fields.
+</ResponseField>
+<ResponseField name="items" type="array">
+  Updated full account list after the operation.
+</ResponseField>
+
+---
+
+## POST /api/accounts/update
+
+Manually override the `type`, `status`, or `quota` of a specific account. You must supply `access_token` and at least one of the optional fields.
+
+| Method | Path                   | Auth required |
+| ------ | ---------------------- | ------------- |
+| `POST` | `/api/accounts/update` | Yes           |
+
+### Request body
+
+<ParamField body="access_token" type="string" required>
+  The access token identifying the account to update.
+</ParamField>
+
+<ParamField body="type" type="string">
+  Override the subscription tier. Accepted values: `"Free"`, `"Plus"`, `"Team"`, `"Pro"`.
+</ParamField>
+
+<ParamField body="status" type="string">
+  Override the account status. Accepted values: `"正常"`, `"限流"`, `"异常"`, `"禁用"`. See the status values table above for meanings.
+</ParamField>
+
+<ParamField body="quota" type="integer">
+  Override the remaining image generation quota. Must be a non-negative integer.
+</ParamField>
+
+<Warning>
+  You must provide at least one of `type`, `status`, or `quota`. Sending only `access_token` returns a `400` error.
+</Warning>
+
+<CodeGroup>
+
+```bash cURL
+curl -X POST https://your-chatgpt2api-host/api/accounts/update \
+  -H "Authorization: Bearer <auth_key>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "access_token": "eyJhbGci...",
+    "type": "Plus",
+    "status": "正常",
+    "quota": 10
+  }'
+```
+
+</CodeGroup>
+
+### Response
+
+Returns `404` if the access token is not found in the pool.
+
+<ResponseField name="item" type="object">
+  The updated account object.
+</ResponseField>
+<ResponseField name="items" type="array">
+  Updated full account list after the operation.
+</ResponseField>

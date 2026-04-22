@@ -1,0 +1,63 @@
+---
+title: "Generate images in the web workbench"
+description: "Use the ChatGPT2API built-in browser workbench to generate images with gpt-image-1 or gpt-image-2, adjust count, and browse session history."
+---
+
+The web workbench is a browser UI built into ChatGPT2API that lets you generate images without writing any API calls. Once your instance is running, you can open the workbench at `http://localhost:3000`, type a prompt, choose a model and image count, and submit — all from your browser. Every generation is saved locally so you can review, revisit, or delete individual sessions at any time.
+
+## Access the workbench
+
+Open your browser and navigate to `http://localhost:3000` after starting the service. No separate login is required beyond the auth key you configured during deployment. The image generation screen is the default view when you open the workbench.
+
+<Note>
+  If you changed the host port in `docker-compose.yml`, replace `3000` with your configured port.
+</Note>
+
+## Generate an image
+
+<Steps>
+  <Step title="Select a model">
+    Use the model selector in the composer bar at the bottom of the screen. Two models are available:
+
+    - **gpt-image-1** — the recommended model, generally available and stable.
+    - **gpt-image-2** — experimental; see the note below before using it.
+
+    The selector defaults to `gpt-image-1`. Leave it unchanged unless you specifically want to try the experimental model.
+  </Step>
+
+  <Step title="Write a prompt">
+    Click the text area and type a description of the image you want to generate. Press **Shift + Enter** for a new line within the prompt. Press **Enter** alone to submit immediately, or use the send button.
+
+    <Tip>
+      Effective prompts describe the subject, art style, lighting, and mood together. For example: "A cyberpunk street market at night, neon reflections on wet pavement, cinematic wide shot, hyper-detailed digital art." The more specific you are, the more predictable the result.
+    </Tip>
+  </Step>
+
+  <Step title="Set the image count">
+    Use the count input in the composer bar to set how many images to generate in one request. The backend accepts values between **1 and 4**. Each image is generated as a separate parallel request, so a count of 4 produces four independent results.
+  </Step>
+
+  <Step title="Submit the request">
+    Click the circular send button or press **Enter**. The workbench creates a new session entry in the sidebar and shows a loading placeholder for each requested image. Results appear inline as each image finishes generating.
+
+    Generated images are returned by the backend as base64-encoded PNG data (`b64_json`) and displayed directly in the browser — no external image URLs are involved.
+  </Step>
+</Steps>
+
+<Note>
+  `gpt-image-2` is still in limited rollout. It may produce grayscale results, return unexpected output, or behave inconsistently depending on your account's access. Use `gpt-image-1` for reliable results.
+</Note>
+
+## Session history
+
+Every prompt you submit is saved as a session in the left sidebar. Sessions are stored in your browser's local storage using IndexedDB, so they persist across page reloads but are isolated to the device and browser you are using.
+
+You can:
+
+- **Review a past session** — click any entry in the sidebar to reload its images in the main view. Click an image to open it in a fullscreen lightbox.
+- **Delete a session** — hover over a sidebar entry and click the trash icon that appears on the right side of the row.
+- **Clear all history** — click the trash button at the top of the sidebar next to **New session**. This removes all sessions and their stored image data from local storage.
+
+<Note>
+  If you refresh the page while a generation is in progress, the in-flight request cannot be recovered. The session is preserved in history but the pending images are marked as interrupted.
+</Note>

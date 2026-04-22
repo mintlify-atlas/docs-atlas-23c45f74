@@ -1,0 +1,70 @@
+---
+title: "Edit images in the web workbench"
+description: "Upload a reference image in the ChatGPT2API workbench to edit it with a text prompt, combine multiple reference images, and download results."
+---
+
+Image editing mode in the workbench lets you upload one or more reference images and describe how you want them changed. The workbench sends your images and prompt to the backend's `/v1/images/edits` endpoint, which processes the request via a ChatGPT account and returns the edited result as base64-encoded PNG data displayed inline. You can upload multiple reference images to perform composite or style-transfer edits in a single request.
+
+## Switch to edit mode
+
+The workbench composer bar contains two mode buttons: **Generate** (text-to-image) and **Edit** (image editing). Click **Edit** to switch to editing mode. The input area updates to show the reference image upload controls alongside the prompt field.
+
+## Edit an image
+
+<Steps>
+  <Step title="Upload reference images">
+    Click the **Upload reference image** button in the composer bar to open a file picker. You can also drag and drop image files directly onto the prompt text area, or paste an image from your clipboard while the text area is focused.
+
+    Uploaded images appear as small thumbnails above the composer. You can add more images at any time by clicking **Add more reference images**. To remove an image before submitting, click the × button on its thumbnail.
+
+    <Note>
+      The file picker accepts any image format your browser can decode (`image/*`). PNG and JPEG are the most reliable formats. The workbench reads each file as a data URL for preview and sends the original binary to the backend when you submit.
+    </Note>
+
+    Click any thumbnail to open a fullscreen preview of that reference image before submitting.
+  </Step>
+
+  <Step title="Write an edit prompt">
+    Click the text area and describe the changes you want applied to the reference image. Be specific about what should change and what should stay the same.
+
+    <Tip>
+      Example prompts that tend to work well:
+
+      - "Convert the scene to a cyberpunk night aesthetic with neon lighting and rain-soaked streets."
+      - "Replace the background with a snowy mountain landscape, keep the subject unchanged."
+      - "Change the clothing to a red Victorian-era coat, maintain the face and pose."
+      - "Merge the two reference images into a single composite scene, blending their color palettes."
+    </Tip>
+  </Step>
+
+  <Step title="Select a model and image count">
+    Use the model selector to choose between `gpt-image-1` (recommended) and `gpt-image-2` (experimental). Set the image count to generate multiple edited variations from the same reference and prompt in parallel.
+  </Step>
+
+  <Step title="Submit the request">
+    Click the circular send button or press **Enter**. The workbench uploads your reference images and prompt to the backend as a `multipart/form-data` POST request to `/v1/images/edits`. Results appear inline as each edited image finishes generating.
+  </Step>
+</Steps>
+
+## Multi-image editing
+
+You can upload more than one reference image in a single editing session. This is useful for composition tasks where you want the model to combine elements from two or more images, or apply the style of one image to the content of another.
+
+Upload all desired reference images before submitting. The backend receives each image as a separate file field in the multipart request and passes the full set to the ChatGPT image editing pipeline.
+
+<Note>
+  Multi-reference-image support in the underlying API is still being refined. The workbench frontend fully supports uploading and previewing multiple images, but results may vary depending on how many reference images are provided and the complexity of the composite request. Single-image editing is more stable.
+</Note>
+
+## How uploads are sent to the backend
+
+When you submit an editing request, the workbench constructs a `multipart/form-data` request with the following fields:
+
+| Field | Value |
+|---|---|
+| `image` | One file entry per uploaded reference image (repeated field) |
+| `prompt` | Your edit description |
+| `model` | The selected model (`gpt-image-1` or `gpt-image-2`) |
+| `n` | Number of edited results to generate (1–4) |
+
+The backend validates the request, picks an available account from the pool, and calls the ChatGPT editing interface. Edited images are returned as `b64_json` and displayed inline in the workbench.

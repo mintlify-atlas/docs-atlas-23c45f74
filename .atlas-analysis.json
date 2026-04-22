@@ -1,0 +1,115 @@
+{
+  "projectType": "api-service",
+  "projectName": "ChatGPT2API",
+  "projectDescription": "A self-hosted reverse-proxy service that wraps ChatGPT's web interface to expose OpenAI-compatible image generation and editing APIs, with an account pool manager and built-in drawing workbench.",
+  "theme": "luma",
+  "primaryColor": "#f4e2b6",
+  "lightColor": "#7c7c80",
+  "darkColor": "#1f1f20",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "configuration"
+            ]
+          },
+          {
+            "group": "Account Pool",
+            "pages": [
+              "account-pool/overview",
+              "account-pool/importing-accounts",
+              "account-pool/cpa-integration"
+            ]
+          },
+          {
+            "group": "Deployment",
+            "pages": [
+              "deployment/docker",
+              "deployment/environment-variables"
+            ]
+          },
+          {
+            "group": "Web Workbench",
+            "pages": [
+              "workbench/image-generation",
+              "workbench/image-editing"
+            ]
+          },
+          {
+            "group": "Reference",
+            "pages": [
+              "reference/feature-status",
+              "reference/troubleshooting"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Overview",
+            "pages": [
+              "api/overview",
+              "api/authentication"
+            ]
+          },
+          {
+            "group": "Image Endpoints",
+            "pages": [
+              "api/images-generations",
+              "api/images-edits",
+              "api/chat-completions",
+              "api/responses"
+            ]
+          },
+          {
+            "group": "Models & Admin",
+            "pages": [
+              "api/models",
+              "api/accounts",
+              "api/cpa-pools"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "OpenAI-compatible image generation API (POST /v1/images/generations)",
+    "OpenAI-compatible image editing API (POST /v1/images/edits)",
+    "Chat Completions and Responses API adapters for image workflows",
+    "Account pool manager with round-robin scheduling and quota tracking",
+    "Automatic invalid token removal and rate-limited account recovery",
+    "CPA (CLIProxyAPI) remote server integration for bulk token import",
+    "Built-in web drawing workbench with generation, editing, and history",
+    "Docker self-hosted deployment with multi-arch (amd64/arm64) images"
+  ],
+  "publicApiSurface": [
+    "GET /v1/models",
+    "POST /v1/images/generations",
+    "POST /v1/images/edits",
+    "POST /v1/chat/completions",
+    "POST /v1/responses",
+    "POST /auth/login",
+    "GET /version",
+    "GET /api/accounts",
+    "POST /api/accounts",
+    "DELETE /api/accounts",
+    "POST /api/accounts/refresh",
+    "POST /api/accounts/update",
+    "GET /api/cpa/pools",
+    "POST /api/cpa/pools",
+    "POST /api/cpa/pools/{pool_id}",
+    "DELETE /api/cpa/pools/{pool_id}",
+    "GET /api/cpa/pools/{pool_id}/files",
+    "POST /api/cpa/pools/{pool_id}/import",
+    "GET /api/cpa/pools/{pool_id}/import"
+  ]
+}

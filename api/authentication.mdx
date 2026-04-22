@@ -1,0 +1,128 @@
+---
+title: "Authenticate requests to ChatGPT2API"
+description: "Pass your ChatGPT2API auth key in the Authorization header to authenticate every API request. Learn how to set and rotate your key."
+---
+
+ChatGPT2API uses a single shared secret key — the **auth-key** — to authenticate all API requests. You set this key when you deploy the service, and every client that calls a protected endpoint must supply it.
+
+<Warning>
+  Treat your auth-key like a password. Anyone who has it can call your instance, consume your ChatGPT account pool, and manage your account data. Do not commit it to source control or expose it in client-side code.
+</Warning>
+
+## Set your auth key
+
+You can provide the auth-key in either of two ways. The environment variable takes precedence over the config file.
+
+<Steps>
+  <Step title="Environment variable (recommended)">
+    Set `CHATGPT2API_AUTH_KEY` in your environment or in your `docker-compose.yml`:
+
+    ```yaml docker-compose.yml
+    services:
+      chatgpt2api:
+        image: chatgpt2api:latest
+        environment:
+          CHATGPT2API_AUTH_KEY: "your-auth-key"
+        ports:
+          - "3000:80"
+    ```
+  </Step>
+  <Step title="Config file">
+    Add the `auth-key` field to `config.json` in the project root:
+
+    ```json config.json
+    {
+      "auth-key": "your-auth-key"
+    }
+    ```
+  </Step>
+</Steps>
+
+The service will refuse to start if no auth-key is configured.
+
+## Pass the auth key in requests
+
+Include your auth-key as a bearer token in the `Authorization` header of every request to a protected endpoint:
+
+```
+Authorization: Bearer <auth-key>
+```
+
+### Examples
+
+<CodeGroup>
+
+```bash curl
+curl http://localhost:3000/v1/models \
+  -H "Authorization: Bearer your-auth-key"
+```
+
+```python openai SDK
+from openai import OpenAI
+
+client = OpenAI(
+    api_key="your-auth-key",
+    base_url="http://localhost:3000/v1"
+)
+
+response = client.images.generate(
+    model="gpt-image-1",
+    prompt="A cat floating in space",
+    n=1
+)
+```
+
+</CodeGroup>
+
+## Public endpoints
+
+<Note>
+  The `GET /v1/models` and `GET /version` endpoints do not require authentication. All other endpoints return `401` if the `Authorization` header is missing or incorrect.
+</Note>
+
+## Authentication errors
+
+If your auth-key is missing or does not match the configured value, the API returns:
+
+```
+HTTP 401 Unauthorized
+```
+
+```json
+{ "error": "authorization is invalid" }
+```
+
+If you receive this error, verify that:
+
+- The `Authorization` header is present and uses the `Bearer` scheme.
+- The token value exactly matches your configured `CHATGPT2API_AUTH_KEY` or `auth-key` (including case and whitespace).
+- The service was restarted after you changed the key.
+
+## Rotate your auth key
+
+To rotate the auth-key, update the environment variable or `config.json` value and restart the service. There is no revocation mechanism — the old key becomes invalid as soon as the service restarts with the new value.
+
+## Utility endpoints
+
+Two endpoints are useful for verifying connectivity and auth without making a real image request:
+
+**`POST /auth/login`** — Requires auth. Validates your auth-key and returns the running service version.
+
+```bash
+curl -X POST http://localhost:3000/auth/login \
+  -H "Authorization: Bearer your-auth-key"
+```
+
+```json
+{ "ok": true, "version": "1.0.0" }
+```
+
+**`GET /version`** — Public (no auth required). Returns the running service version string.
+
+```bash
+curl http://localhost:3000/version
+```
+
+```json
+{ "version": "1.0.0" }
+```

@@ -1,0 +1,170 @@
+---
+title: "POST /v1/responses (image generation)"
+description: "POST /v1/responses — image generation tool call via the OpenAI Responses API adapter. Requires the image_generation tool in the tools array."
+---
+
+The `/v1/responses` endpoint implements an OpenAI Responses API adapter specifically for image generation tool calls. It is **not** a full Responses API proxy — it only handles requests that include the `image_generation` tool. When a valid request is received, the service generates an image using `gpt-image-1` internally and returns the result in the Responses API output format.
+
+<Warning>
+  Streaming is not supported on this endpoint. Sending `"stream": true` returns a `400` error. Omit the field or set it to `false`. Requests without `{"type": "image_generation"}` in the `tools` array are also rejected with `400`.
+</Warning>
+
+## Request
+
+**Method:** `POST`  
+**Path:** `/v1/responses`  
+**Content-Type:** `application/json`  
+**Authorization:** `Bearer <auth-key>` (required)
+
+### Parameters
+
+<ParamField body="input" type="string | object" required>
+  The prompt text or structured input object. The service extracts a plain-text image generation prompt from this field. You can pass a simple string or a structured content object — in either case the text portion is used as the prompt.
+</ParamField>
+
+<ParamField body="tools" type="array" required>
+  Must contain at least one tool object with `{"type": "image_generation"}`. Requests without this tool entry are rejected with `400`.
+</ParamField>
+
+<ParamField body="model" type="string">
+  The model name to echo back in the response. The actual image generation always uses `gpt-image-1` internally regardless of this value. Defaults to `"gpt-5"` when omitted.
+</ParamField>
+
+<ParamField body="stream" type="boolean">
+  Must be `false` or omitted. This endpoint does not support streaming and returns `400` if `stream` is `true`.
+</ParamField>
+
+## Response
+
+A successful request returns HTTP `200` with a Responses API-shaped JSON object.
+
+<ResponseField name="id" type="string">
+  A unique response identifier (e.g. `resp_1713000000`).
+</ResponseField>
+
+<ResponseField name="object" type="string">
+  Always `"response"`.
+</ResponseField>
+
+<ResponseField name="created_at" type="integer">
+  Unix timestamp (seconds) indicating when the response was created.
+</ResponseField>
+
+<ResponseField name="status" type="string">
+  Always `"completed"` on success.
+</ResponseField>
+
+<ResponseField name="model" type="string">
+  Echoes back the `model` value you sent in the request.
+</ResponseField>
+
+<ResponseField name="output" type="array">
+  Array of image generation call output objects.
+
+  <Expandable title="Output item fields">
+    <ResponseField name="id" type="string">
+      Output item identifier (e.g. `ig_1`).
+    </ResponseField>
+
+    <ResponseField name="type" type="string">
+      Always `"image_generation_call"`.
+    </ResponseField>
+
+    <ResponseField name="status" type="string">
+      Always `"completed"`.
+    </ResponseField>
+
+    <ResponseField name="result" type="string">
+      Base64-encoded image data. Decode this string to obtain the raw PNG bytes.
+    </ResponseField>
+
+    <ResponseField name="revised_prompt" type="string">
+      The prompt used during generation. Echoes back the input prompt you provided.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Examples
+
+<CodeGroup>
+
+```bash curl
+curl http://localhost:3000/v1/responses \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer your-auth-key" \
+  -d '{
+    "model": "gpt-5",
+    "input": "Generate a futuristic city skyline image",
+    "tools": [{"type": "image_generation"}]
+  }'
+```
+
+```python Python
+import json
+import urllib.request
+
+payload = json.dumps({
+    "model": "gpt-5",
+    "input": "Generate a futuristic city skyline image",
+    "tools": [{"type": "image_generation"}]
+}).encode()
+
+req = urllib.request.Request(
+    "http://localhost:3000/v1/responses",
+    data=payload,
+    headers={
+        "Content-Type": "application/json",
+        "Authorization": "Bearer your-auth-key"
+    }
+)
+
+with urllib.request.urlopen(req) as resp:
+    body = json.loads(resp.read())
+
+b64_data = body["output"][0]["result"]
+print(b64_data[:80], "...")
+```
+
+</CodeGroup>
+
+### Example response
+
+```json
+{
+  "id": "resp_1713000000",
+  "object": "response",
+  "created_at": 1713000000,
+  "status": "completed",
+  "error": null,
+  "incomplete_details": null,
+  "model": "gpt-5",
+  "output": [
+    {
+      "id": "ig_1",
+      "type": "image_generation_call",
+      "status": "completed",
+      "result": "<base64-encoded PNG>",
+      "revised_prompt": "Generate a futuristic city skyline image"
+    }
+  ],
+  "parallel_tool_calls": false
+}
+```
+
+## Error responses
+
+| Status | Cause |
+|--------|-------|
+| `400` | `stream` is `true`; `tools` does not include `image_generation`; no text prompt could be extracted from `input` |
+| `401` | Missing or invalid `Authorization` header |
+| `502` | Upstream ChatGPT failure or no accounts available in the pool |
+
+All error responses include a JSON body with an `error` field:
+
+```json
+{ "error": "description of the problem" }
+```
+
+<Tip>
+  If you also want to provide a reference image for editing, embed it as a base64 data URL inside the `input` object using the `input_image` content part type. The service detects the image and routes the request to the edit pipeline automatically.
+</Tip>

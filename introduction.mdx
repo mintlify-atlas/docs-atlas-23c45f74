@@ -1,0 +1,69 @@
+---
+title: "ChatGPT2API: OpenAI-compatible image API proxy"
+description: "ChatGPT2API exposes OpenAI-compatible image generation and editing APIs backed by ChatGPT accounts, with an account pool manager and built-in web workbench."
+---
+
+ChatGPT2API wraps ChatGPT's web interface to provide drop-in OpenAI-compatible endpoints for image generation and editing. Point any OpenAI SDK or HTTP client at your self-hosted instance and generate images using `gpt-image-1` or `gpt-image-2` — no official API access required.
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Deploy and make your first image generation request in minutes
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/overview">
+    Explore every endpoint with request and response schemas
+  </Card>
+  <Card title="Account Pool" icon="users" href="/account-pool/overview">
+    Manage multiple ChatGPT accounts with automatic rotation and quota tracking
+  </Card>
+  <Card title="Docker Deployment" icon="docker" href="/deployment/docker">
+    Run ChatGPT2API with Docker Compose on any amd64 or arm64 host
+  </Card>
+</CardGroup>
+
+## What ChatGPT2API provides
+
+ChatGPT2API implements the OpenAI Images API surface so you can use existing tools and SDKs without modification:
+
+<CardGroup cols={2}>
+  <Card title="Image generation" icon="image" href="/api/images-generations">
+    `POST /v1/images/generations` — text-to-image with `gpt-image-1` and `gpt-image-2`
+  </Card>
+  <Card title="Image editing" icon="pen-to-square" href="/api/images-edits">
+    `POST /v1/images/edits` — upload a reference image and describe your changes
+  </Card>
+  <Card title="Chat completions" icon="message" href="/api/chat-completions">
+    `POST /v1/chat/completions` — image-focused chat completions adapter
+  </Card>
+  <Card title="Responses API" icon="wand-magic-sparkles" href="/api/responses">
+    `POST /v1/responses` — image generation tool call via the Responses API
+  </Card>
+</CardGroup>
+
+## Key features
+
+- **OpenAI-compatible** — works with any client that targets the OpenAI Images API
+- **Account pool** — round-robin scheduling across multiple ChatGPT `access_token`s with automatic quota tracking and rate-limit recovery
+- **CPA integration** — import tokens in bulk from a CLIProxyAPI server
+- **Web workbench** — built-in browser UI for image generation, editing, and session history
+- **Multi-arch Docker** — pre-built images for `linux/amd64` and `linux/arm64`
+
+## Get started
+
+<Steps>
+  <Step title="Clone and configure">
+    Clone the repository and set your `auth-key` in `config.json` or via the `CHATGPT2API_AUTH_KEY` environment variable.
+  </Step>
+  <Step title="Deploy with Docker Compose">
+    Run `docker compose up -d` to start the service. The API listens on port 3000 by default.
+  </Step>
+  <Step title="Add accounts">
+    Open the web workbench at `http://localhost:3000` and import your ChatGPT `access_token`s into the account pool.
+  </Step>
+  <Step title="Make your first request">
+    Call `POST /v1/images/generations` with your `auth-key` in the `Authorization` header to generate your first image.
+  </Step>
+</Steps>
+
+<Note>
+  ChatGPT2API is for personal learning and non-commercial technical research only. Do not use it for commercial purposes, bulk automation, or any activity that violates OpenAI's Terms of Service.
+</Note>

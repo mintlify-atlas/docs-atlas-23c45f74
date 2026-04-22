@@ -1,0 +1,358 @@
+---
+title: "CPA pool management API"
+description: "Manage CLIProxyAPI server connections in ChatGPT2API via REST: create, update, delete pools and run bulk access token import jobs."
+---
+
+The CPA pool API lets you register one or more [CLIProxyAPI](https://github.com/Yanyutin753/laozhang-api) (CPA) servers as token sources. Each pool stores the base URL and secret key needed to talk to a remote CPA server. You can browse the auth files available on a remote server and start background import jobs that fetch, add, and refresh the corresponding ChatGPT access tokens automatically. All endpoints require a valid `Authorization: Bearer <auth_key>` header.
+
+<Note>
+  The `secret_key` field is never included in API responses — it is stripped before any pool object is returned to you.
+</Note>
+
+---
+
+## GET /api/cpa/pools
+
+List all configured CPA pools.
+
+| Method | Path             | Auth required |
+| ------ | ---------------- | ------------- |
+| `GET`  | `/api/cpa/pools` | Yes           |
+
+<CodeGroup>
+
+```bash cURL
+curl https://your-chatgpt2api-host/api/cpa/pools \
+  -H "Authorization: Bearer <auth_key>"
+```
+
+</CodeGroup>
+
+### Response
+
+<ResponseField name="pools" type="array">
+  Array of pool objects. The `secret_key` field is omitted from every pool in the response.
+
+  <Expandable title="pool object fields">
+    <ResponseField name="id" type="string">
+      Unique pool identifier (12-character hex string).
+    </ResponseField>
+    <ResponseField name="name" type="string">
+      Human-readable label for the pool.
+    </ResponseField>
+    <ResponseField name="base_url" type="string">
+      Base URL of the CPA server, e.g. `"https://cpa.example.com"`.
+    </ResponseField>
+    <ResponseField name="import_job" type="object | null">
+      The most recent import job for this pool, or `null` if no job has been started. See import job fields below.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+---
+
+## POST /api/cpa/pools
+
+Create a new CPA pool.
+
+| Method | Path             | Auth required |
+| ------ | ---------------- | ------------- |
+| `POST` | `/api/cpa/pools` | Yes           |
+
+### Request body
+
+<ParamField body="name" type="string">
+  A human-readable label for the pool. Can be left empty.
+</ParamField>
+
+<ParamField body="base_url" type="string" required>
+  Base URL of the CPA server, e.g. `"https://cpa.example.com"`. Must not be empty.
+</ParamField>
+
+<ParamField body="secret_key" type="string" required>
+  Secret key used to authenticate with the CPA server's management API. Must not be empty.
+</ParamField>
+
+<CodeGroup>
+
+```bash cURL
+curl -X POST https://your-chatgpt2api-host/api/cpa/pools \
+  -H "Authorization: Bearer <auth_key>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "my pool",
+    "base_url": "https://cpa.example.com",
+    "secret_key": "secret"
+  }'
+```
+
+</CodeGroup>
+
+### Response
+
+<ResponseField name="pool" type="object">
+  The newly created pool object (without `secret_key`).
+</ResponseField>
+<ResponseField name="pools" type="array">
+  Updated full pool list after the operation.
+</ResponseField>
+
+---
+
+## POST /api/cpa/pools/{pool_id}
+
+Update an existing pool. Send only the fields you want to change; omitted fields are left unchanged.
+
+| Method | Path                          | Auth required |
+| ------ | ----------------------------- | ------------- |
+| `POST` | `/api/cpa/pools/{pool_id}`    | Yes           |
+
+### Path parameters
+
+<ParamField path="pool_id" type="string" required>
+  The unique identifier of the pool to update.
+</ParamField>
+
+### Request body
+
+<ParamField body="name" type="string">
+  New human-readable label.
+</ParamField>
+
+<ParamField body="base_url" type="string">
+  New base URL.
+</ParamField>
+
+<ParamField body="secret_key" type="string">
+  New secret key.
+</ParamField>
+
+<CodeGroup>
+
+```bash cURL
+curl -X POST https://your-chatgpt2api-host/api/cpa/pools/abc123def456 \
+  -H "Authorization: Bearer <auth_key>" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "renamed pool"}'
+```
+
+</CodeGroup>
+
+### Response
+
+Returns `404` if the pool is not found.
+
+<ResponseField name="pool" type="object">
+  The updated pool object (without `secret_key`).
+</ResponseField>
+<ResponseField name="pools" type="array">
+  Updated full pool list after the operation.
+</ResponseField>
+
+---
+
+## DELETE /api/cpa/pools/{pool_id}
+
+Delete a pool permanently.
+
+| Method   | Path                       | Auth required |
+| -------- | -------------------------- | ------------- |
+| `DELETE` | `/api/cpa/pools/{pool_id}` | Yes           |
+
+### Path parameters
+
+<ParamField path="pool_id" type="string" required>
+  The unique identifier of the pool to delete.
+</ParamField>
+
+<CodeGroup>
+
+```bash cURL
+curl -X DELETE https://your-chatgpt2api-host/api/cpa/pools/abc123def456 \
+  -H "Authorization: Bearer <auth_key>"
+```
+
+</CodeGroup>
+
+### Response
+
+Returns `404` if the pool is not found.
+
+<ResponseField name="pools" type="array">
+  Updated full pool list after the deletion.
+</ResponseField>
+
+---
+
+## GET /api/cpa/pools/{pool_id}/files
+
+List the auth files available on the remote CPA server associated with the pool. You can use the returned file names to select which accounts to import.
+
+| Method | Path                            | Auth required |
+| ------ | ------------------------------- | ------------- |
+| `GET`  | `/api/cpa/pools/{pool_id}/files` | Yes           |
+
+### Path parameters
+
+<ParamField path="pool_id" type="string" required>
+  The unique identifier of the pool whose remote files you want to list.
+</ParamField>
+
+<CodeGroup>
+
+```bash cURL
+curl https://your-chatgpt2api-host/api/cpa/pools/abc123def456/files \
+  -H "Authorization: Bearer <auth_key>"
+```
+
+</CodeGroup>
+
+### Response
+
+Returns `404` if the pool is not found.
+
+<ResponseField name="pool_id" type="string">
+  The pool identifier, echoed back for convenience.
+</ResponseField>
+<ResponseField name="files" type="array">
+  List of auth file descriptors available on the remote CPA server.
+
+  <Expandable title="file object fields">
+    <ResponseField name="name" type="string">
+      File name on the remote server (used as the identifier when starting an import).
+    </ResponseField>
+    <ResponseField name="email" type="string">
+      Email address associated with the ChatGPT account stored in this file, if the remote server exposes it.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+---
+
+## POST /api/cpa/pools/{pool_id}/import
+
+Start a background import job that downloads the selected auth files from the CPA server, extracts the access tokens, and adds them to the account pool. The endpoint returns immediately with the initial job state; poll `GET /api/cpa/pools/{pool_id}/import` to track progress.
+
+| Method | Path                              | Auth required |
+| ------ | --------------------------------- | ------------- |
+| `POST` | `/api/cpa/pools/{pool_id}/import` | Yes           |
+
+### Path parameters
+
+<ParamField path="pool_id" type="string" required>
+  The unique identifier of the pool to import from.
+</ParamField>
+
+### Request body
+
+<ParamField body="names" type="array" required>
+  List of file names to import, as returned by `GET /api/cpa/pools/{pool_id}/files`. At least one name is required.
+</ParamField>
+
+<CodeGroup>
+
+```bash cURL
+curl -X POST https://your-chatgpt2api-host/api/cpa/pools/abc123def456/import \
+  -H "Authorization: Bearer <auth_key>" \
+  -H "Content-Type: application/json" \
+  -d '{"names": ["account1.json", "account2.json"]}'
+```
+
+</CodeGroup>
+
+### Response
+
+Returns `404` if the pool is not found, or `400` if `names` is empty.
+
+<ResponseField name="import_job" type="object">
+  The import job object in its initial state. The job runs asynchronously in the background.
+
+  <Expandable title="import job fields">
+    <ResponseField name="job_id" type="string">
+      Unique job identifier (UUID hex string).
+    </ResponseField>
+    <ResponseField name="status" type="string">
+      Job lifecycle status: `"pending"`, `"running"`, `"completed"`, or `"failed"`.
+    </ResponseField>
+    <ResponseField name="created_at" type="string">
+      ISO 8601 UTC timestamp when the job was created.
+    </ResponseField>
+    <ResponseField name="updated_at" type="string">
+      ISO 8601 UTC timestamp of the most recent state change.
+    </ResponseField>
+    <ResponseField name="total" type="integer">
+      Total number of files selected for import.
+    </ResponseField>
+    <ResponseField name="completed" type="integer">
+      Number of files that have been processed so far (success or failure).
+    </ResponseField>
+    <ResponseField name="added" type="integer">
+      Number of access tokens that were newly added to the pool.
+    </ResponseField>
+    <ResponseField name="skipped" type="integer">
+      Number of tokens that already existed in the pool and were not re-added.
+    </ResponseField>
+    <ResponseField name="refreshed" type="integer">
+      Number of tokens whose remote info was successfully fetched after import.
+    </ResponseField>
+    <ResponseField name="failed" type="integer">
+      Number of files that could not be downloaded or produced no valid token.
+    </ResponseField>
+    <ResponseField name="errors" type="array">
+      Per-file error list. Each object contains `name` (file name) and `error` (error message) fields.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+---
+
+## GET /api/cpa/pools/{pool_id}/import
+
+Retrieve the current state of the most recent import job for a pool. Use this endpoint to poll for job completion after calling `POST /api/cpa/pools/{pool_id}/import`.
+
+| Method | Path                             | Auth required |
+| ------ | -------------------------------- | ------------- |
+| `GET`  | `/api/cpa/pools/{pool_id}/import` | Yes           |
+
+### Path parameters
+
+<ParamField path="pool_id" type="string" required>
+  The unique identifier of the pool whose import job you want to check.
+</ParamField>
+
+<CodeGroup>
+
+```bash cURL
+curl https://your-chatgpt2api-host/api/cpa/pools/abc123def456/import \
+  -H "Authorization: Bearer <auth_key>"
+```
+
+</CodeGroup>
+
+### Response
+
+Returns `404` if the pool is not found.
+
+<ResponseField name="import_job" type="object | null">
+  The most recent import job object, or `null` if no import has been started for this pool. See import job fields above.
+</ResponseField>
+
+### Example response
+
+```json
+{
+  "import_job": {
+    "job_id": "d4e5f6a7b8c9d0e1f2a3b4c5",
+    "status": "completed",
+    "created_at": "2024-01-15T10:30:00.000000+00:00",
+    "updated_at": "2024-01-15T10:30:42.123456+00:00",
+    "total": 2,
+    "completed": 2,
+    "added": 1,
+    "skipped": 1,
+    "refreshed": 1,
+    "failed": 0,
+    "errors": []
+  }
+}
+```

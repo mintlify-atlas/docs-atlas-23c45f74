@@ -1,0 +1,101 @@
+---
+title: "ChatGPT2API REST API overview"
+description: "ChatGPT2API REST API overview: base URL, authentication requirements, all available endpoints, JSON response format, and HTTP error codes."
+---
+
+ChatGPT2API exposes an OpenAI-compatible HTTP API backed by a pool of ChatGPT accounts. You can use it as a drop-in replacement for the OpenAI images API: point your existing SDK or HTTP client at your self-hosted instance and generate or edit images without needing a paid OpenAI key.
+
+## Base URL
+
+The default Docker port mapping exposes the service on port **3000** of your host:
+
+```
+http://<your-host>:3000
+```
+
+All API paths below are relative to this base URL.
+
+## Authentication
+
+Every AI endpoint requires a bearer token in the `Authorization` header:
+
+```
+Authorization: Bearer <auth-key>
+```
+
+You set your `auth-key` at deploy time. See the [Authentication](/api/authentication) page for details on how to configure and rotate it.
+
+<Note>
+  The `GET /v1/models` and `GET /version` endpoints are public and do not require authentication.
+</Note>
+
+## Response format
+
+All responses are JSON. Image data is returned as base64 in the `b64_json` field, matching the OpenAI images API response shape:
+
+```json
+{
+  "created": 1713000000,
+  "data": [
+    {
+      "b64_json": "<base64-encoded PNG>"
+    }
+  ]
+}
+```
+
+## Endpoints
+
+| Method | Path | Auth | Description |
+|--------|------|------|-------------|
+| `GET` | `/v1/models` | No | List available image models |
+| `POST` | `/v1/images/generations` | Yes | Generate images from a text prompt |
+| `POST` | `/v1/images/edits` | Yes | Edit an image using a reference file |
+| `POST` | `/v1/chat/completions` | Yes | Image-focused chat completions adapter |
+| `POST` | `/v1/responses` | Yes | Image generation via Responses API tool call |
+| `POST` | `/auth/login` | Yes | Verify auth key and return service version |
+| `GET` | `/version` | No | Return the running service version |
+| `GET` | `/api/accounts` | Yes | List accounts in the pool |
+| `POST` | `/api/accounts` | Yes | Add accounts to the pool |
+| `DELETE` | `/api/accounts` | Yes | Remove accounts from the pool |
+| `POST` | `/api/accounts/refresh` | Yes | Refresh account info from ChatGPT |
+| `POST` | `/api/accounts/update` | Yes | Manually update an account field |
+| `GET` | `/api/cpa/pools` | Yes | List CPA pools |
+| `POST` | `/api/cpa/pools` | Yes | Create a CPA pool |
+| `POST` | `/api/cpa/pools/{pool_id}` | Yes | Update a CPA pool |
+| `DELETE` | `/api/cpa/pools/{pool_id}` | Yes | Delete a CPA pool |
+| `GET` | `/api/cpa/pools/{pool_id}/files` | Yes | List remote files in a CPA pool |
+| `POST` | `/api/cpa/pools/{pool_id}/import` | Yes | Start a CPA import job |
+| `GET` | `/api/cpa/pools/{pool_id}/import` | Yes | Get import job status |
+
+## Error handling
+
+ChatGPT2API returns standard HTTP status codes. All error responses carry a JSON body with an `error` field:
+
+```json
+{ "error": "description of the problem" }
+```
+
+| Status | Meaning |
+|--------|---------|
+| `400` | Bad request — invalid or missing parameters |
+| `401` | Unauthorized — missing or invalid auth-key |
+| `404` | Not found — the requested resource does not exist |
+| `502` | Bad gateway — ChatGPT backend failure or all accounts unavailable |
+
+## Explore the API
+
+<CardGroup cols={2}>
+  <Card title="Authentication" icon="key" href="/api/authentication">
+    Configure your auth-key and learn how to pass it in requests.
+  </Card>
+  <Card title="Generate images" icon="image" href="/api/images-generations">
+    Generate images from a text prompt using `POST /v1/images/generations`.
+  </Card>
+  <Card title="Edit images" icon="pen-to-square" href="/api/images-edits">
+    Upload a reference image and apply edits using `POST /v1/images/edits`.
+  </Card>
+  <Card title="Manage accounts" icon="users" href="/api/accounts">
+    Add, remove, and refresh accounts in the ChatGPT account pool.
+  </Card>
+</CardGroup>

@@ -1,0 +1,103 @@
+---
+title: "Deploy ChatGPT2API with Docker"
+description: "Run ChatGPT2API using Docker Compose with pre-built multi-arch images for linux/amd64 and linux/arm64. Includes volume mounts and port configuration."
+---
+
+The recommended way to run ChatGPT2API is with Docker Compose. Pre-built images are published to the GitHub Container Registry and work on both x86-64 servers and ARM devices such as Apple Silicon or ARM Linux boards. Docker pulls the correct image variant for your architecture automatically.
+
+## Prerequisites
+
+- Docker and Docker Compose installed on your host machine
+- A ChatGPT account with a valid `access_token` to add to the account pool after the service starts
+
+## Deploy the service
+
+<Steps>
+  <Step title="Clone the repository">
+    ```bash
+    git clone git@github.com:basketikun/chatgpt2api.git
+    cd chatgpt2api
+    ```
+  </Step>
+
+  <Step title="Configure the auth key">
+    The auth key protects every API request. You can set it in `config.json` or via the `CHATGPT2API_AUTH_KEY` environment variable. The environment variable takes precedence when both are present.
+
+    **Option A — edit config.json** (suitable for local or self-hosted use):
+
+    ```json
+    {
+      "auth-key": "your_secret_key",
+      "refresh_account_interval_minute": 60
+    }
+    ```
+
+    **Option B — use an environment variable** (recommended for production; see [Runtime environment variables](/deployment/environment-variables)):
+
+    ```bash
+    export CHATGPT2API_AUTH_KEY=your_secret_key
+    ```
+
+    <Warning>
+      If `auth-key` is absent from both `config.json` and the environment, the service will exit immediately with an error on startup.
+    </Warning>
+  </Step>
+
+  <Step title="Start the service">
+    ```bash
+    docker compose up -d
+    ```
+
+    Docker Compose uses the following `docker-compose.yml` that ships with the repository:
+
+    ```yaml
+    services:
+      app:
+        image: ghcr.io/basketikun/chatgpt2api:latest
+        container_name: chatgpt2api
+        restart: unless-stopped
+        ports:
+          - "3000:80"
+        volumes:
+          - ./data:/app/data
+          - ./config.json:/app/config.json:ro
+    ```
+  </Step>
+
+  <Step title="Verify the service is running">
+    ```bash
+    curl http://localhost:3000/version
+    ```
+
+    A successful response returns the current version string. If you receive a connection error, check the container logs with `docker compose logs -f`.
+  </Step>
+</Steps>
+
+## Volume mounts
+
+| Mount | Purpose |
+|---|---|
+| `./data:/app/data` | Persists the account pool state across container restarts. Contains `accounts.json` (your ChatGPT account tokens) and `cpa_config.json`. |
+| `./config.json:/app/config.json:ro` | Mounts your local `config.json` into the container as read-only. Editing this file on the host takes effect after a container restart. |
+
+## Port mapping
+
+The container listens on port `80` internally. The default Compose file maps host port `3000` to that container port (`3000:80`), so you reach the service at `http://localhost:3000`.
+
+<Note>
+  To use a different host port, change the left-hand side of the mapping. For example, to expose the service on port `8080`, set `"8080:80"` in `docker-compose.yml`.
+</Note>
+
+## Multi-architecture support
+
+Published images include manifests for both `linux/amd64` and `linux/arm64`. When you run `docker compose pull`, Docker automatically selects the variant that matches your host CPU. No additional configuration is required.
+
+## Update to the latest version
+
+Pull the newest image and recreate the container in one step:
+
+```bash
+docker compose pull && docker compose up -d
+```
+
+The old container is stopped and replaced with the updated image. Your data directory and config file are preserved through the volume mounts.

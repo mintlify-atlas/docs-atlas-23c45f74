@@ -1,0 +1,84 @@
+---
+title: "GET /v1/models — list image models"
+description: "GET /v1/models returns the available ChatGPT2API image models in OpenAI list format. No authentication required. Currently returns gpt-image-1 and gpt-image-2."
+---
+
+The `/v1/models` endpoint returns the set of image generation models available in your ChatGPT2API instance. The response follows the standard OpenAI model list format, so any client that works with the OpenAI SDK can discover supported models without modification. No authentication is required to call this endpoint.
+
+## Endpoint
+
+| Method | Path        | Auth required |
+| ------ | ----------- | ------------- |
+| `GET`  | `/v1/models` | No            |
+
+## Available models
+
+| Model ID       | Notes                                                               |
+| -------------- | ------------------------------------------------------------------- |
+| `gpt-image-1`  | Recommended — stable and generally available                        |
+| `gpt-image-2`  | Experimental — in limited rollout; results may be inconsistent      |
+
+<Note>
+  `gpt-image-2` is an experimental model in a limited rollout. Results may vary by account type and upstream availability. Use `gpt-image-1` for stable, reproducible output.
+</Note>
+
+## Request
+
+No request body or query parameters are required.
+
+<CodeGroup>
+
+```bash cURL
+curl https://your-chatgpt2api-host/v1/models
+```
+
+</CodeGroup>
+
+## Response
+
+The response is an OpenAI-compatible model list object.
+
+<ResponseField name="object" type="string">
+  Always `"list"`.
+</ResponseField>
+
+<ResponseField name="data" type="array">
+  Array of model objects.
+
+  <Expandable title="model object fields">
+    <ResponseField name="id" type="string">
+      Model identifier used in generation requests, e.g. `"gpt-image-1"`.
+    </ResponseField>
+    <ResponseField name="object" type="string">
+      Always `"model"`.
+    </ResponseField>
+    <ResponseField name="created" type="integer">
+      Unix timestamp. Always `0` for ChatGPT2API-native models.
+    </ResponseField>
+    <ResponseField name="owned_by" type="string">
+      Always `"chatgpt2api"`.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example response
+
+```json
+{
+  "object": "list",
+  "data": [
+    {
+      "id": "gpt-image-1",
+      "object": "model",
+      "created": 0,
+      "owned_by": "chatgpt2api"
+    },
+    {
+      "id": "gpt-image-2",
+      "object": "model",
+      "created": 0,
+      "owned_by": "chatgpt2api"
+    }
+  ]
+}
+```

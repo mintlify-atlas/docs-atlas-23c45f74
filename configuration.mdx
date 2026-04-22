@@ -1,0 +1,72 @@
+---
+title: "Configure ChatGPT2API"
+description: "Set the auth key, account refresh interval, and other runtime options for ChatGPT2API using config.json or environment variables."
+---
+
+ChatGPT2API reads its runtime settings from a `config.json` file mounted at `/app/config.json` inside the container. Any option can also be supplied as an environment variable — environment variables take precedence over the file. This lets you keep a sensible default file in the repository and override secrets at deploy time without modifying source files.
+
+## config.json structure
+
+Place this file at the root of the repository. The Docker Compose setup mounts it read-only into the container automatically.
+
+```json
+{
+  "auth-key": "chatgpt2api",
+  "refresh_account_interval_minute": 60
+}
+```
+
+<Warning>
+  If `auth-key` is empty or missing from both `config.json` and the `CHATGPT2API_AUTH_KEY` environment variable, the service will **fail to start** with a configuration error. Always set a non-empty value before deploying.
+</Warning>
+
+## Configuration reference
+
+<ParamField body="auth-key" type="string" required>
+  The shared secret used to authenticate all API requests. Every request to a
+  `/v1/*` endpoint must include this value as a Bearer token in the
+  `Authorization` header.
+
+  You can set this field in `config.json` or override it at runtime with the
+  `CHATGPT2API_AUTH_KEY` environment variable. The environment variable takes
+  precedence when both are present.
+
+  **Default:** `"chatgpt2api"` (change this before exposing the service to any
+  network)
+</ParamField>
+
+<ParamField body="refresh_account_interval_minute" type="integer">
+  How often, in minutes, the service checks rate-limited accounts and attempts
+  to restore them to the active pool. Lowering this value means rate-limited
+  accounts are retried more frequently; raising it reduces background polling at
+  the cost of slower recovery.
+
+  **Default:** `60`
+</ParamField>
+
+## Overriding the auth key with an environment variable
+
+If you prefer not to store the auth key in a file (for example, when deploying to a hosted platform), set the `CHATGPT2API_AUTH_KEY` environment variable instead. The service reads this variable at startup and ignores the `auth-key` field in `config.json` when the variable is present.
+
+In `docker-compose.yml`:
+
+```yaml
+services:
+  app:
+    image: ghcr.io/basketikun/chatgpt2api:latest
+    container_name: chatgpt2api
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    environment:
+      - CHATGPT2API_AUTH_KEY=your_secret_key_here
+    volumes:
+      - ./data:/app/data
+      - ./config.json:/app/config.json:ro
+```
+
+Or as a one-liner for local testing:
+
+```bash
+CHATGPT2API_AUTH_KEY=your_secret_key_here docker compose up -d
+```

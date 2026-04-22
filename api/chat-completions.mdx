@@ -1,0 +1,131 @@
+---
+title: "POST /v1/chat/completions (image)"
+description: "POST /v1/chat/completions — image-focused chat completions adapter. Accepts a messages array with an image prompt; returns generated images."
+---
+
+The `/v1/chat/completions` endpoint is an OpenAI Chat Completions-compatible adapter for image generation workflows. It accepts the standard `messages` array format and returns a chat-completion-shaped response containing the generated image. This is **not** a general-purpose chat proxy — it only handles requests where the message content is an image generation instruction. Requests that do not resolve to an image prompt are rejected with `400`.
+
+<Warning>
+  Streaming is not supported on this endpoint. Sending `"stream": true` returns a `400` error. Omit the field or set it to `false`.
+</Warning>
+
+## Request
+
+**Method:** `POST`  
+**Path:** `/v1/chat/completions`  
+**Content-Type:** `application/json`  
+**Authorization:** `Bearer <auth-key>` (required)
+
+### Parameters
+
+<ParamField body="messages" type="array" required>
+  Array of message objects following the OpenAI chat format. The text content of the last `user` message is extracted and used as the image generation prompt.
+
+  Each message object should have a `role` (`"user"`, `"assistant"`, or `"system"`) and a `content` field (string or content parts array).
+</ParamField>
+
+<ParamField body="model" type="string">
+  The image model to use. Accepted values are `gpt-image-1` (recommended) and `gpt-image-2` (experimental). Defaults to `gpt-image-1` when omitted or empty.
+</ParamField>
+
+<ParamField body="n" type="integer">
+  Number of images to generate. Must be between `1` and `4`. Defaults to `1`.
+</ParamField>
+
+<ParamField body="stream" type="boolean">
+  Must be `false` or omitted. This endpoint does not support streaming and returns `400` if `stream` is `true`.
+</ParamField>
+
+## Response
+
+A successful request returns HTTP `200` with a chat completion-shaped JSON object. The generated images are embedded as content parts inside the first choice.
+
+```json
+{
+  "id": "chatcmpl-...",
+  "object": "chat.completion",
+  "created": 1713000000,
+  "model": "gpt-image-1",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "image_url",
+            "image_url": {
+              "url": "data:image/png;base64,<base64-encoded PNG>"
+            }
+          }
+        ]
+      },
+      "finish_reason": "stop"
+    }
+  ]
+}
+```
+
+## Examples
+
+<CodeGroup>
+
+```bash curl
+curl http://localhost:3000/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer your-auth-key" \
+  -d '{
+    "model": "gpt-image-1",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Generate a cyberpunk cat in a rainy Tokyo street at night"
+      }
+    ],
+    "n": 1
+  }'
+```
+
+```python openai SDK
+from openai import OpenAI
+
+client = OpenAI(
+    api_key="your-auth-key",
+    base_url="http://localhost:3000/v1"
+)
+
+response = client.chat.completions.create(
+    model="gpt-image-1",
+    messages=[
+        {
+            "role": "user",
+            "content": "Generate a cyberpunk cat in a rainy Tokyo street at night"
+        }
+    ],
+    n=1
+)
+
+# The image is embedded as a data URL in the first content part
+content = response.choices[0].message.content
+print(content[0]["image_url"]["url"][:80], "...")
+```
+
+</CodeGroup>
+
+## Error responses
+
+| Status | Cause |
+|--------|-------|
+| `400` | `stream` is `true`; request is not an image generation request; `prompt` could not be extracted from `messages` |
+| `401` | Missing or invalid `Authorization` header |
+| `502` | Upstream ChatGPT failure or no accounts available in the pool |
+
+All error responses include a JSON body with an `error` field:
+
+```json
+{ "error": "description of the problem" }
+```
+
+<Note>
+  If you need to include a reference image for editing, embed it as a base64 data URL in a content part with `"type": "image_url"` inside the `messages` array. The service detects the image automatically and routes the request to the edit pipeline.
+</Note>

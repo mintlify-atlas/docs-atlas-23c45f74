@@ -1,0 +1,89 @@
+---
+title: "Feature status and roadmap"
+description: "See which ChatGPT2API features are stable, in progress, or planned, including API endpoints, account pool capabilities, and deployment options."
+---
+
+This page reflects the current implementation state of ChatGPT2API. Use it to quickly determine which endpoints and capabilities you can rely on in production, which are available but still being refined, and which are on the roadmap but not yet implemented. The information is derived directly from the service source code and is updated as the project evolves.
+
+## Stable features
+
+The following features are fully implemented and available for use.
+
+<AccordionGroup>
+  <Accordion title="API endpoints">
+    | Endpoint | Description |
+    |---|---|
+    | `POST /v1/images/generations` | Image generation. Supports the `n` parameter (1–4) for returning multiple images in a single request. |
+    | `POST /v1/images/edits` | Image editing with an uploaded reference image. Accepts multipart form data including one or more image files. |
+    | `POST /v1/chat/completions` | Image-focused chat completions adapter. Routes image-related prompts to the upstream generation pipeline. |
+    | `POST /v1/responses` | Responses API adapter. Supports image generation tool calls in the OpenAI Responses API format. |
+    | `GET /v1/models` | Returns the available models: `gpt-image-1` and `gpt-image-2`. |
+  </Accordion>
+
+  <Accordion title="Image generation capabilities">
+    | Feature | Description |
+    |---|---|
+    | Multi-image generation (`n=1–4`) | You can request up to four images per call. Both the API and the web workbench support this. |
+    | Web workbench: generation and editing | Generate images, switch models, browse history, and zoom into results directly in the built-in UI. |
+    | Web workbench: reference image workflow | Upload a reference image, preview it, remove it, and toggle into edit mode — all without leaving the workbench. |
+  </Accordion>
+
+  <Accordion title="Account pool management">
+    | Feature | Description |
+    |---|---|
+    | List, filter, bulk operations, export | Manage accounts through the web UI or the `/api/accounts` endpoints. |
+    | Manual edit, refresh, delete | Update individual account fields, trigger a quota refresh, or remove accounts on demand. |
+    | Quota refresh and rate-limit recovery sync | Account info is refreshed automatically. Rate-limited accounts (`status: 限流`) are monitored by a background watcher that re-checks them at a configurable interval. |
+    | Automatic invalid token removal | Tokens that trigger a known invalidation error (`token_invalidated`, `token_revoked`, `authentication token has been invalidated`, `invalidated oauth token`) are automatically removed from the pool. |
+  </Accordion>
+
+  <Accordion title="CPA (ChatGPT Pool API) integration">
+    | Feature | Description |
+    |---|---|
+    | Connection management | Add, update, list, and delete CPA pool connections via `/api/cpa/pools`. |
+    | File browsing and on-demand import | Browse remote file lists, filter, select files, and import them into the local account pool. |
+    | Import progress tracking | Import jobs expose a progress endpoint (`GET /api/cpa/pools/{pool_id}/import`) that you can poll for real-time status. |
+  </Accordion>
+
+  <Accordion title="Deployment">
+    | Feature | Description |
+    |---|---|
+    | Docker self-hosted deployment | Full Docker Compose support with multi-architecture images (`linux/amd64`, `linux/arm64`). |
+  </Accordion>
+</AccordionGroup>
+
+## Experimental / in progress
+
+These features are available but are still being refined. Behaviour may change in future releases.
+
+<AccordionGroup>
+  <Accordion title="gpt-image-1 vs gpt-image-2 capability differentiation">
+    `gpt-image-2` is selectable from both the API and the web workbench, but it is in a limited (gray-scale) rollout. Free-tier accounts fall back to the `auto` upstream model regardless of which model you request. Paid accounts map `gpt-image-2` to `gpt-5-3` upstream, but results depend on your account's upstream access.
+
+    <Warning>
+      Use `gpt-image-1` for stable, predictable results until `gpt-image-2` reaches general availability.
+    </Warning>
+  </Accordion>
+
+  <Accordion title="Multi-reference-image via compatible API">
+    The web workbench already supports uploading and previewing multiple reference images. The API-side handling of multiple reference images is still being refined and may not behave identically to the UI in all cases.
+  </Accordion>
+
+  <Accordion title="Advanced token scheduling strategies">
+    A basic round-robin scheduler and automatic rate-limit recovery exist today (see `_pick_next_candidate_token` and the `limited-account-watcher` background thread). More sophisticated scheduling strategies — such as weighted routing, per-account concurrency limits, and priority queues — are planned but not yet implemented.
+  </Accordion>
+</AccordionGroup>
+
+## Planned features
+
+The following items are on the roadmap but have not been implemented yet.
+
+| Feature | Notes |
+|---|---|
+| Streaming output for text completions | `stream: true` is accepted by the schema but is not currently supported. |
+| Image size parameter | The `size` field in generation requests is not yet acted upon. |
+| Server-side image URL caching | Downloaded image URLs are not cached between requests. |
+| `sub2api` import | Importing accounts via a sub2api-compatible source is not yet available. |
+| `rt_token` refresh | Refresh-token based re-authentication is not implemented. |
+| Proxy configuration | Per-request or global proxy settings are not yet supported. |
+| Anthropic protocol support | The service only speaks the OpenAI-compatible protocol today. |

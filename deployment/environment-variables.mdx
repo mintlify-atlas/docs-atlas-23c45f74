@@ -1,0 +1,67 @@
+---
+title: "Runtime environment variables"
+description: "Override ChatGPT2API configuration at runtime using environment variables. Environment variables take precedence over values in config.json."
+---
+
+ChatGPT2API reads its configuration from `config.json` at startup, but any supported environment variable takes precedence over the corresponding field in that file. This lets you keep a generic `config.json` in your repository and inject secrets at deploy time without storing them on disk.
+
+## Supported variables
+
+<ParamField path="CHATGPT2API_AUTH_KEY" type="string" required>
+  The authentication key that must accompany every API request in the `Authorization: Bearer <key>` header.
+
+  Overrides the `auth-key` field in `config.json`. If this variable is set, the value in `config.json` is ignored for this field. If neither source provides a value, the service will exit with an error during startup.
+</ParamField>
+
+## Precedence
+
+When the service starts, `config.py` resolves `auth-key` in the following order, stopping at the first non-empty value:
+
+1. `CHATGPT2API_AUTH_KEY` environment variable
+2. `auth-key` field in `config.json`
+
+All other fields (such as `refresh_account_interval_minute`) are read from `config.json` only.
+
+<Warning>
+  If `auth-key` is missing from both `config.json` and the `CHATGPT2API_AUTH_KEY` environment variable, the service exits immediately with an error message and does not start. Ensure at least one source is configured before launching the container.
+</Warning>
+
+## Set the variable in Docker Compose
+
+Add an `environment` block to your `docker-compose.yml`:
+
+```yaml
+services:
+  app:
+    image: ghcr.io/basketikun/chatgpt2api:latest
+    environment:
+      - CHATGPT2API_AUTH_KEY=your_secret_key
+    ports:
+      - "3000:80"
+    volumes:
+      - ./data:/app/data
+```
+
+After editing the file, apply the change:
+
+```bash
+docker compose up -d
+```
+
+## Set the variable with docker run
+
+If you start the container directly instead of using Compose, pass the variable with the `-e` flag:
+
+```bash
+docker run -d \
+  --name chatgpt2api \
+  -p 3000:80 \
+  -e CHATGPT2API_AUTH_KEY=your_secret_key \
+  -v "$(pwd)/data:/app/data" \
+  -v "$(pwd)/config.json:/app/config.json:ro" \
+  ghcr.io/basketikun/chatgpt2api:latest
+```
+
+<Tip>
+  In production, set `CHATGPT2API_AUTH_KEY` through your platform's secret management (for example, Docker secrets, a `.env` file excluded from version control, or a cloud provider's environment variable store) rather than hardcoding the value in `config.json`. This prevents the key from being committed to your repository accidentally.
+</Tip>

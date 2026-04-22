@@ -1,0 +1,118 @@
+---
+title: "POST /v1/images/generations"
+description: "POST /v1/images/generations — generate images from a text prompt using gpt-image-1 or gpt-image-2. Returns base64-encoded images."
+---
+
+The `/v1/images/generations` endpoint generates one or more images from a text prompt. It is compatible with the [OpenAI images generations API](https://platform.openai.com/docs/api-reference/images/create) and can be used as a drop-in replacement. All generated images are returned as base64-encoded data in the `b64_json` field.
+
+## Request
+
+**Method:** `POST`  
+**Path:** `/v1/images/generations`  
+**Content-Type:** `application/json`  
+**Authorization:** `Bearer <auth-key>` (required)
+
+### Parameters
+
+<ParamField body="prompt" type="string" required>
+  The text description of the image to generate. Must be at least 1 character long.
+</ParamField>
+
+<ParamField body="model" type="string" default="gpt-4o">
+  The image model to use. Accepted values are `gpt-image-1` (recommended) and `gpt-image-2` (experimental). The default value `gpt-4o` is accepted for compatibility but will be resolved to the appropriate upstream image model internally — use `gpt-image-1` or `gpt-image-2` for predictable results.
+</ParamField>
+
+<ParamField body="n" type="integer" default="1">
+  Number of images to generate. Must be between `1` and `4` inclusive.
+</ParamField>
+
+<ParamField body="response_format" type="string" default="b64_json">
+  The format in which to return the generated images. Only `b64_json` is currently supported.
+</ParamField>
+
+## Response
+
+A successful request returns HTTP `200` with a JSON body.
+
+<ResponseField name="created" type="integer">
+  Unix timestamp (seconds) indicating when the request was processed.
+</ResponseField>
+
+<ResponseField name="data" type="array">
+  Array of generated image objects, one per image.
+
+  <Expandable title="Image object fields">
+    <ResponseField name="b64_json" type="string">
+      Base64-encoded image data. Decode this string to obtain the raw PNG bytes.
+    </ResponseField>
+
+    <ResponseField name="revised_prompt" type="string">
+      The prompt used during generation. Echoes back the input prompt you provided.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Examples
+
+<CodeGroup>
+
+```bash curl
+curl http://localhost:3000/v1/images/generations \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer your-auth-key" \
+  -d '{
+    "model": "gpt-image-1",
+    "prompt": "A cat floating in space, watercolor style",
+    "n": 1,
+    "response_format": "b64_json"
+  }'
+```
+
+```python openai SDK
+from openai import OpenAI
+
+client = OpenAI(
+    api_key="your-auth-key",
+    base_url="http://localhost:3000/v1"
+)
+
+response = client.images.generate(
+    model="gpt-image-1",
+    prompt="A cat floating in space, watercolor style",
+    n=1,
+    response_format="b64_json"
+)
+
+b64_data = response.data[0].b64_json
+print(b64_data[:80], "...")
+```
+
+</CodeGroup>
+
+### Example response
+
+```json
+{
+  "created": 1713000000,
+  "data": [
+    {
+      "b64_json": "<base64-encoded PNG>",
+      "revised_prompt": "A cat floating in space, watercolor style"
+    }
+  ]
+}
+```
+
+## Error responses
+
+| Status | Cause |
+|--------|-------|
+| `400` | Invalid or missing parameters (e.g. empty `prompt`, `n` out of range) |
+| `401` | Missing or invalid `Authorization` header |
+| `502` | Upstream ChatGPT failure or no accounts available in the pool |
+
+All error responses include a JSON body with an `error` field:
+
+```json
+{ "error": "description of the problem" }
+```

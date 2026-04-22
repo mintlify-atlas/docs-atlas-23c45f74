@@ -1,0 +1,168 @@
+---
+title: "Troubleshooting ChatGPT2API"
+description: "Resolve common ChatGPT2API errors including auth failures, empty account pools, rate-limited accounts, and invalid token removal."
+---
+
+This page covers the most common runtime problems you may encounter when deploying or using ChatGPT2API: startup failures, authentication errors, image generation failures, account pool issues, and edge cases around experimental features. For each issue, you'll find the root cause and the recommended fix.
+
+<AccordionGroup>
+  <Accordion title="Service fails to start — '❌ auth-key 未设置' error">
+    **Cause:** The service requires an `auth-key` to be set before it will accept any requests. If neither `config.json` nor the `CHATGPT2API_AUTH_KEY` environment variable supplies this value, the service refuses to start.
+
+    **Fix:** Set your auth key using one of the following methods:
+
+    Option 1 — `config.json`:
+    ```json
+    {
+      "auth-key": "your-secret-key"
+    }
+    ```
+
+    Option 2 — environment variable:
+    ```bash
+    export CHATGPT2API_AUTH_KEY=your-secret-key
+    ```
+
+    <Tip>
+      If you are using Docker Compose, pass the key via the `environment` block in your `docker-compose.yml` file rather than baking it into the image.
+    </Tip>
+  </Accordion>
+
+  <Accordion title="401 Unauthorized on API requests">
+    **Cause:** Every request to a protected endpoint must include a valid `Authorization` header. The header value is compared against your configured `auth-key`. A missing header, wrong scheme, or mismatched key all result in a `401` response.
+
+    **Fix:** Include the header in every request:
+
+    ```http
+    Authorization: Bearer your-secret-key
+    ```
+
+    Or with `curl`:
+    ```bash
+    curl -H "Authorization: Bearer your-secret-key" \
+         https://your-host/v1/models
+    ```
+
+    <Note>
+      The comparison is exact and case-sensitive. Make sure there are no leading or trailing spaces in your key.
+    </Note>
+  </Accordion>
+
+  <Accordion title="502 Bad Gateway on image generation">
+    **Cause:** The service forwards your request to the upstream ChatGPT API using an account from the pool. A `502` is returned when every attempt fails — most commonly because all accounts are rate-limited, have `quota=0`, or the pool is empty.
+
+    **Fix:**
+
+    1. Open the web workbench and check the account pool status. Look for accounts with `status: 限流` (rate-limited) or `quota: 0`.
+    2. Add more accounts via `POST /api/accounts` or the web UI.
+    3. Wait for the rate-limit recovery window to pass. The background watcher automatically refreshes limited accounts at the interval set by `refresh_account_interval_minute` in your config.
+
+    ```bash
+    # Add a new account token
+    curl -X POST https://your-host/api/accounts \
+         -H "Authorization: Bearer your-secret-key" \
+         -H "Content-Type: application/json" \
+         -d '{"tokens": ["eyJhbGci..."]}'
+    ```
+  </Accordion>
+
+  <Accordion title="No accounts available / RuntimeError">
+    **Cause:** The account pool scheduler raises a `RuntimeError` when `_pick_next_candidate_token` finds no token with `quota > 0` and `status != 禁用`. This happens when the pool is empty or every account has been exhausted.
+
+    **Fix:**
+
+    - Add one or more accounts:
+      ```bash
+      curl -X POST https://your-host/api/accounts \
+           -H "Authorization: Bearer your-secret-key" \
+           -H "Content-Type: application/json" \
+           -d '{"tokens": ["eyJhbGci..."]}'
+      ```
+    - Or wait for the automatic rate-limit refresh cycle to restore quota on existing accounts. You can also trigger a manual refresh:
+      ```bash
+      curl -X POST https://your-host/api/accounts/refresh \
+           -H "Authorization: Bearer your-secret-key" \
+           -H "Content-Type: application/json" \
+           -d '{"access_tokens": []}'
+      ```
+      Passing an empty `access_tokens` array refreshes all accounts in the pool.
+  </Accordion>
+
+  <Accordion title="Account automatically removed from the pool">
+    **Cause:** When the upstream API returns an error whose message matches any of the following patterns, the service treats the token as permanently invalid and removes it:
+
+    - `token_invalidated`
+    - `token_revoked`
+    - `authentication token has been invalidated`
+    - `invalidated oauth token`
+
+    This logic lives in `is_token_invalid_error` in `services/image_service.py`.
+
+    **Fix:** The removed token can no longer be used. Generate a fresh `access_token` for the affected ChatGPT account and add it to the pool:
+
+    ```bash
+    curl -X POST https://your-host/api/accounts \
+         -H "Authorization: Bearer your-secret-key" \
+         -H "Content-Type: application/json" \
+         -d '{"tokens": ["eyJhbGci...new-token..."]}'
+    ```
+
+    <Warning>
+      Token invalidation is permanent on the upstream side. Re-adding the same token will not restore access — you must obtain a new token from the ChatGPT session.
+    </Warning>
+  </Accordion>
+
+  <Accordion title="gpt-image-2 not producing expected results">
+    **Cause:** `gpt-image-2` is in a limited (gray-scale) rollout. For Free-tier accounts, the service silently falls back to the `auto` upstream model regardless of which model you requested. Even for paid accounts, the upstream `gpt-5-3` mapping depends on whether your account has been granted access to the model.
+
+    **Fix:** Use `gpt-image-1` for stable, reproducible results:
+
+    ```json
+    {
+      "model": "gpt-image-1",
+      "prompt": "a photorealistic image of a sunset over the ocean"
+    }
+    ```
+
+    <Note>
+      `gpt-image-2` support will be stabilised as the upstream rollout expands. Track progress on the [feature status page](/reference/feature-status).
+    </Note>
+  </Accordion>
+
+  <Accordion title="CPA import stuck in pending or running state">
+    **Cause:** If the service restarts while a CPA import job is in `pending` or `running` state, the job will never advance because the background worker that drives it is gone.
+
+    **Fix:** On startup, ChatGPT2API automatically marks any `pending` or `running` import jobs as `failed`. Once the service is back up, start a new import from the web workbench or via the API:
+
+    ```bash
+    curl -X POST https://your-host/api/cpa/pools/{pool_id}/import \
+         -H "Authorization: Bearer your-secret-key" \
+         -H "Content-Type: application/json" \
+         -d '{"names": ["file1.txt", "file2.txt"]}'
+    ```
+
+    Poll for progress with:
+    ```bash
+    curl https://your-host/api/cpa/pools/{pool_id}/import \
+         -H "Authorization: Bearer your-secret-key"
+    ```
+  </Accordion>
+
+  <Accordion title="Stream not supported error">
+    **Cause:** The `/v1/chat/completions` and `/v1/responses` endpoints do not support streaming. If you pass `"stream": true` in the request body, the service will not return a streaming response and may return an error.
+
+    **Fix:** Remove the `stream` parameter from your request, or explicitly set it to `false`:
+
+    ```json
+    {
+      "model": "gpt-image-1",
+      "messages": [{"role": "user", "content": "Generate an image of a cat"}],
+      "stream": false
+    }
+    ```
+
+    <Warning>
+      Streaming output is on the roadmap but is not yet implemented. See the [feature status page](/reference/feature-status) for updates.
+    </Warning>
+  </Accordion>
+</AccordionGroup>

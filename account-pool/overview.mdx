@@ -1,0 +1,70 @@
+---
+title: "Account pool overview"
+description: "The ChatGPT2API account pool manages multiple ChatGPT access tokens, routes requests via round-robin, and auto-recovers rate-limited accounts."
+---
+
+The account pool is the core of ChatGPT2API's multi-account management system. Instead of tying every image generation request to a single ChatGPT account, the pool holds any number of access tokens and distributes requests across them automatically. This lets you spread quota consumption evenly, keep the service running when individual accounts hit their generation limit, and recover gracefully without manual intervention.
+
+## How round-robin selection works
+
+When a request arrives, ChatGPT2API picks the next token using a simple round-robin counter (`_index`) shared across all incoming requests. The internal `_pick_next_candidate_token` function filters the full list down to **available** accounts (see below), then selects `tokens[_index % len(tokens)]` and increments the counter. Before returning a token to the caller, `get_available_access_token` calls `refresh_account_state` to fetch up-to-date quota information directly from ChatGPT. If the account turns out to be unavailable after the refresh, it is skipped and the next candidate is tried instead.
+
+## What "available" means
+
+An account is considered available for image generation when both of the following conditions are true:
+
+- Its `status` field is **not** `禁用` (disabled). Accounts marked disabled are permanently excluded from selection regardless of quota.
+- Its `quota` field is **greater than 0**. A quota of zero means the account has exhausted its image generation allowance.
+
+## Automatic quota tracking
+
+Every time an image is generated successfully, ChatGPT2API calls `mark_image_result` with `success=True`. This decrements the account's `quota` by 1 and records a success count and a `lastUsedAt` timestamp. When `quota` reaches 0, the account's `status` is automatically flipped to `限流` (rate-limited), taking it out of the available pool. Failed requests increment the `fail` counter but do not touch the quota.
+
+## Automatic recovery
+
+A background daemon thread (`start_limited_account_watcher`) starts with the application and runs continuously for the lifetime of the process. At a configurable interval (set by `refresh_account_interval_minute` in your `config.json`), the watcher:
+
+1. Collects all tokens whose `status` is `限流`.
+2. Calls `refresh_accounts` on each of them, which contacts the ChatGPT backend to retrieve the latest `limits_progress` data.
+3. Updates `quota` and `restore_at` from the live response. If the quota has been replenished, the status returns to `正常` (normal) and the account re-enters the available pool automatically.
+
+## Automatic invalid-token removal
+
+ChatGPT2API handles two distinct token failure cases:
+
+- **Account refresh fails with HTTP 401** — When the service contacts ChatGPT to refresh account info and gets a 401 response from `/backend-api/me`, the account is marked `异常` (anomalous) with `quota: 0` and excluded from future image generation. You can remove it via the API or web workbench.
+- **Image generation returns a token-invalid error** — If the upstream ChatGPT API rejects a generation request with any of the following error strings (`token_invalidated`, `token_revoked`, `authentication token has been invalidated`, `invalidated oauth token`), the token is immediately and permanently removed from the pool. No manual cleanup is needed in this case.
+
+## Account fields
+
+Each account in the pool exposes the following fields:
+
+| Field | Description |
+|---|---|
+| `access_token` | The raw JWT bearer token used to authenticate with ChatGPT. |
+| `type` | Account tier: `Free`, `Plus`, `Team`, or `Pro`. |
+| `status` | Current state: `正常` (normal), `限流` (rate-limited), `异常` (anomalous), or `禁用` (disabled). |
+| `quota` | Remaining image generation quota as reported by ChatGPT. |
+| `email` | Email address fetched from the ChatGPT `/backend-api/me` endpoint. |
+| `user_id` | User ID fetched from the ChatGPT `/backend-api/me` endpoint. |
+| `restoreAt` | ISO timestamp indicating when the quota is expected to reset. |
+| `success` | Cumulative count of successful image generations. |
+| `fail` | Cumulative count of failed image generation attempts. |
+| `lastUsedAt` | Timestamp of the most recent generation attempt. |
+
+## Import methods
+
+There are two ways to add accounts to the pool:
+
+<CardGroup cols={2}>
+  <Card title="Direct access_token import" icon="key" href="/account-pool/importing-accounts">
+    POST one or more raw JWT access tokens directly to the API or paste them into the web workbench. The service immediately fetches account info and quota from ChatGPT.
+  </Card>
+  <Card title="Remote CPA server" icon="server" href="/account-pool/cpa-integration">
+    Connect to a remote CLIProxyAPI server, browse available auth files, and import selected tokens in the background with up to 16 concurrent workers.
+  </Card>
+</CardGroup>
+
+<Info>
+  Use only non-critical or throwaway ChatGPT accounts in the pool. The reverse-proxy techniques used by this service may trigger ChatGPT's abuse-detection systems, and accounts can be temporarily or permanently banned as a result.
+</Info>

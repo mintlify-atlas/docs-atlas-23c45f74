@@ -1,0 +1,200 @@
+---
+title: "Import from a CPA server"
+description: "Connect ChatGPT2API to a CLIProxyAPI server to browse remote auth files and bulk-import ChatGPT access tokens into your local account pool."
+---
+
+CPA (CLIProxyAPI) integration lets you connect ChatGPT2API to an external CLIProxyAPI server and import ChatGPT access tokens in bulk without handling raw token strings yourself. You register the remote server as a CPA pool, browse the auth files it exposes, select the ones you want, and kick off a background import job. ChatGPT2API downloads each selected file concurrently, extracts the access token, adds it to the local account pool, and immediately refreshes quota information from ChatGPT.
+
+## Workflow
+
+<Steps>
+  <Step title="Add a CPA pool">
+    Register your CLIProxyAPI server by posting its base URL and management secret key. The `name` field is optional and is for your reference only.
+
+    <ParamField body="name" type="string">
+      A human-readable label for this pool (optional).
+    </ParamField>
+    <ParamField body="base_url" type="string" required>
+      The base URL of your CLIProxyAPI server, for example `https://cpa.example.com`.
+    </ParamField>
+    <ParamField body="secret_key" type="string" required>
+      The management secret key used to authenticate requests to the CPA server. This value is stored server-side and is never returned in API responses.
+    </ParamField>
+
+    ```bash
+    curl -X POST http://localhost:3000/api/cpa/pools \
+      -H "Authorization: Bearer <auth-key>" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "name": "My CPA server",
+        "base_url": "https://cpa.example.com",
+        "secret_key": "sk-cpa-secret"
+      }'
+    ```
+
+    ```json
+    {
+      "pool": {
+        "id": "a1b2c3d4e5f6",
+        "name": "My CPA server",
+        "base_url": "https://cpa.example.com",
+        "import_job": null
+      },
+      "pools": [...]
+    }
+    ```
+
+    Note the `id` returned in the response — you will need it for subsequent requests.
+  </Step>
+
+  <Step title="List available remote files">
+    Retrieve the list of auth files available on the remote CPA server. Each entry includes the file name and the associated account email address when available.
+
+    ```bash
+    curl http://localhost:3000/api/cpa/pools/a1b2c3d4e5f6/files \
+      -H "Authorization: Bearer <auth-key>"
+    ```
+
+    ```json
+    {
+      "pool_id": "a1b2c3d4e5f6",
+      "files": [
+        { "name": "account1.json", "email": "user1@example.com" },
+        { "name": "account2.json", "email": "user2@example.com" },
+        { "name": "account3.json", "email": "" }
+      ]
+    }
+    ```
+
+    Use the `name` values from this response to select files for import in the next step.
+  </Step>
+
+  <Step title="Start an import job">
+    Submit the names of the files you want to import. The import runs in the background — the endpoint returns immediately with a job object you can use to track progress.
+
+    <ParamField body="names" type="string[]" required>
+      File names to import, taken from the `files` list returned in the previous step.
+    </ParamField>
+
+    ```bash
+    curl -X POST http://localhost:3000/api/cpa/pools/a1b2c3d4e5f6/import \
+      -H "Authorization: Bearer <auth-key>" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "names": ["account1.json", "account2.json"]
+      }'
+    ```
+
+    ```json
+    {
+      "import_job": {
+        "job_id": "3f8a2c1b9e7d4f0a",
+        "status": "pending",
+        "created_at": "2026-04-22T10:00:00+00:00",
+        "updated_at": "2026-04-22T10:00:00+00:00",
+        "total": 2,
+        "completed": 0,
+        "added": 0,
+        "skipped": 0,
+        "refreshed": 0,
+        "failed": 0,
+        "errors": []
+      }
+    }
+    ```
+
+    The import worker downloads auth files with up to **16 concurrent connections**. Once all tokens are fetched, they are added to the local account pool and a quota refresh is triggered for each one.
+  </Step>
+
+  <Step title="Track import progress">
+    Poll the same pool's import endpoint to monitor job progress. The status transitions from `pending` → `running` → `completed` (or `failed` if all file downloads failed).
+
+    ```bash
+    curl http://localhost:3000/api/cpa/pools/a1b2c3d4e5f6/import \
+      -H "Authorization: Bearer <auth-key>"
+    ```
+
+    ```json
+    {
+      "import_job": {
+        "job_id": "3f8a2c1b9e7d4f0a",
+        "status": "completed",
+        "created_at": "2026-04-22T10:00:00+00:00",
+        "updated_at": "2026-04-22T10:00:12+00:00",
+        "total": 2,
+        "completed": 2,
+        "added": 1,
+        "skipped": 1,
+        "refreshed": 2,
+        "failed": 0,
+        "errors": []
+      }
+    }
+    ```
+
+    **Import job fields**
+
+    <ResponseField name="job_id" type="string">
+      Unique identifier for this import run.
+    </ResponseField>
+    <ResponseField name="status" type="string">
+      Current state: `pending`, `running`, `completed`, or `failed`.
+    </ResponseField>
+    <ResponseField name="total" type="number">
+      Total number of files selected for import.
+    </ResponseField>
+    <ResponseField name="completed" type="number">
+      Number of files processed so far (successful or not).
+    </ResponseField>
+    <ResponseField name="added" type="number">
+      Number of net-new tokens added to the local account pool.
+    </ResponseField>
+    <ResponseField name="skipped" type="number">
+      Number of tokens that were already in the pool and left unchanged.
+    </ResponseField>
+    <ResponseField name="refreshed" type="number">
+      Number of accounts for which a live quota refresh from ChatGPT succeeded.
+    </ResponseField>
+    <ResponseField name="failed" type="number">
+      Number of files that could not be downloaded or parsed.
+    </ResponseField>
+    <ResponseField name="errors" type="object[]">
+      Per-file error details. Each entry contains `name` (filename) and `error` (error message).
+    </ResponseField>
+  </Step>
+</Steps>
+
+## Managing CPA pools
+
+### Update a pool
+
+You can change the name, base URL, or secret key of an existing pool at any time. Only the fields you include in the request body are updated.
+
+```bash
+curl -X POST http://localhost:3000/api/cpa/pools/a1b2c3d4e5f6 \
+  -H "Authorization: Bearer <auth-key>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Primary CPA server",
+    "secret_key": "sk-new-secret"
+  }'
+```
+
+### Delete a pool
+
+Deleting a pool removes its configuration and stored import job history. It does not remove any tokens that were already imported into the local account pool.
+
+```bash
+curl -X DELETE http://localhost:3000/api/cpa/pools/a1b2c3d4e5f6 \
+  -H "Authorization: Bearer <auth-key>"
+```
+
+```json
+{
+  "pools": []
+}
+```
+
+<Note>
+  If an import job is running when the service restarts, its status is automatically set to `failed` on the next load. You can start a new import job at any time.
+</Note>

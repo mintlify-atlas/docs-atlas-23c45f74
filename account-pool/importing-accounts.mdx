@@ -1,0 +1,154 @@
+---
+title: "Import accounts into the pool"
+description: "Add ChatGPT access tokens to the ChatGPT2API account pool directly via the API or web workbench, with automatic quota and account info refresh."
+---
+
+You can populate the account pool using two methods: posting tokens directly to the REST API or web workbench, or connecting a remote CLIProxyAPI (CPA) server for bulk import. Both methods immediately trigger a background refresh that fetches the account's email address, tier, current quota, and quota reset time from the ChatGPT backend.
+
+<Warning>
+  Only add non-critical or throwaway ChatGPT accounts to the pool. Automated API usage violates OpenAI's terms of service and may result in temporary or permanent account bans.
+</Warning>
+
+## Adding accounts
+
+<Tabs>
+  <Tab title="Direct access_token import">
+    Send a `POST /api/accounts` request with a JSON body containing a `tokens` array. Each element should be a raw ChatGPT JWT access token (the value you would normally place in an `Authorization: Bearer …` header when talking to ChatGPT directly).
+
+    After the tokens are stored, the service immediately calls the ChatGPT `/backend-api/me` and `/backend-api/conversation/init` endpoints in parallel to populate `email`, `user_id`, `type`, `quota`, and `restoreAt` for each account.
+
+    **Request body**
+
+    <ParamField body="tokens" type="string[]" required>
+      One or more ChatGPT access tokens. Duplicates are silently de-duplicated; tokens already in the pool are skipped and counted as `skipped`.
+    </ParamField>
+
+    **Response fields**
+
+    <ResponseField name="added" type="number">
+      Number of net-new tokens added to the pool.
+    </ResponseField>
+    <ResponseField name="skipped" type="number">
+      Number of tokens that were already present and left unchanged.
+    </ResponseField>
+    <ResponseField name="refreshed" type="number">
+      Number of accounts for which a live quota refresh succeeded.
+    </ResponseField>
+    <ResponseField name="errors" type="object[]">
+      List of refresh failures. Each entry contains `access_token` and `error`.
+    </ResponseField>
+    <ResponseField name="items" type="object[]">
+      Updated list of all accounts in the pool after the operation.
+    </ResponseField>
+
+    **Example**
+
+    ```bash
+    curl -X POST http://localhost:3000/api/accounts \
+      -H "Authorization: Bearer <auth-key>" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "tokens": [
+          "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9..."
+        ]
+      }'
+    ```
+
+    ```json
+    {
+      "added": 1,
+      "skipped": 0,
+      "refreshed": 1,
+      "errors": [],
+      "items": [
+        {
+          "id": "a3f2c1b0e9d8",
+          "access_token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9...",
+          "type": "Plus",
+          "status": "正常",
+          "quota": 40,
+          "email": "user@example.com",
+          "user_id": "user-abc123",
+          "restoreAt": "2026-04-29T00:00:00+00:00",
+          "success": 0,
+          "fail": 0,
+          "lastUsedAt": null
+        }
+      ]
+    }
+    ```
+  </Tab>
+
+  <Tab title="Web workbench">
+    The built-in web workbench provides a visual account pool panel where you can manage tokens without writing any API calls.
+
+    1. Open your browser and navigate to `http://localhost:3000` (or the host and port where you deployed ChatGPT2API).
+    2. Log in with your configured `auth-key` when prompted.
+    3. Open the **Account pool** panel from the navigation menu.
+    4. Click **Import** and paste one or more access tokens into the input field — one token per line.
+    5. Confirm the import. The workbench immediately triggers a refresh and displays the populated account details (email, type, quota, and status) as soon as the response returns.
+
+    The web workbench is the easiest option for ad-hoc additions and lets you visually inspect account status, quota, and usage statistics at a glance.
+  </Tab>
+
+  <Tab title="CPA server import">
+    If you manage a CLIProxyAPI (CPA) server, you can connect ChatGPT2API to it and bulk-import auth files without handling raw tokens manually.
+
+    See [Import from a CPA server](/account-pool/cpa-integration) for the full step-by-step guide, including how to register a CPA pool, browse remote auth files, start an import job, and track its progress.
+  </Tab>
+</Tabs>
+
+## Deleting accounts
+
+To remove one or more tokens from the pool, send a `DELETE /api/accounts` request with the tokens you want to remove:
+
+<ParamField body="tokens" type="string[]" required>
+  The access tokens to remove from the pool.
+</ParamField>
+
+```bash
+curl -X DELETE http://localhost:3000/api/accounts \
+  -H "Authorization: Bearer <auth-key>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "tokens": [
+      "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9..."
+    ]
+  }'
+```
+
+```json
+{
+  "removed": 1,
+  "items": []
+}
+```
+
+## Manually refreshing accounts
+
+To force an immediate quota and account-info refresh without waiting for the background watcher, use `POST /api/accounts/refresh`. If you omit `access_tokens`, all accounts in the pool are refreshed.
+
+<ParamField body="access_tokens" type="string[]">
+  Specific tokens to refresh. If empty or omitted, every token in the pool is refreshed.
+</ParamField>
+
+```bash
+curl -X POST http://localhost:3000/api/accounts/refresh \
+  -H "Authorization: Bearer <auth-key>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "access_tokens": [
+      "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9..."
+    ]
+  }'
+```
+
+```json
+{
+  "refreshed": 1,
+  "errors": [],
+  "items": [...]
+}
+```
+
+Refreshes run with up to 10 concurrent workers, so even large pools complete quickly.
